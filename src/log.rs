@@ -56,11 +56,9 @@ use {
             self,
             File,
         },
+        io::Annotate as _,
         io_error_from_reqwest,
-        traits::{
-            IoResultExt as _,
-            ReqwestResponseExt as _,
-        },
+        traits::ReqwestResponseExt as _,
     },
     crate::BASE_PATH,
 };
@@ -69,14 +67,15 @@ use {
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
     #[error(transparent)] Chase(#[from] chase::Error),
-    #[error(transparent)] Io(#[from] io::Error),
+    #[error(transparent)] Io(#[from] wheel::io::Error),
     #[error(transparent)] Json(#[from] serde_json::Error),
     #[error(transparent)] Minecraft(#[from] systemd_minecraft::Error),
     #[error(transparent)] Regex(#[from] regex::Error),
     #[error(transparent)] Reqwest(#[from] reqwest::Error),
+    #[error(transparent)] ResponseJson(#[from] wheel::traits::ResponseJsonError),
+    #[error(transparent)] ResponseStatus(#[from] wheel::traits::ResponseStatusError),
     #[error(transparent)] Serenity(#[from] serenity::Error),
     #[error(transparent)] Task(#[from] tokio::task::JoinError),
-    #[error(transparent)] Wheel(#[from] wheel::Error),
     #[error(transparent)] Zip(#[from] async_zip::error::ZipError),
     #[error("log handler returned unexpectedly")]
     FollowEnded,
@@ -174,7 +173,7 @@ impl RegularLine {
                         .send().await?
                         .detailed_error_for_status().await?
                         .json_with_text_in_error::<VersionInfo>().await?;
-                    io::copy_buf(&mut StreamReader::new(state.http_client.get(version_info.downloads.client.url).send().await?.detailed_error_for_status().await?.bytes_stream().map_err(io_error_from_reqwest)), &mut File::create(&client_jar_path).await?).await?;
+                    io::copy_buf(&mut StreamReader::new(state.http_client.get(version_info.downloads.client.url).send().await?.detailed_error_for_status().await?.bytes_stream().map_err(io_error_from_reqwest)), &mut File::create(&client_jar_path).await?).await.at(&client_jar_path)?;
                 }
                 let zip_file = async_zip::tokio::read::fs::ZipFileReader::new(client_jar_path).await?;
                 let index = zip_file.file().entries().iter().position(|entry| entry.filename().as_str().map_or(false, |filename| filename == "assets/minecraft/lang/en_us.json")).ok_or(Error::MissingLangFile)?;
@@ -293,7 +292,7 @@ fn history(http_client: reqwest::Client, world: &systemd_minecraft::World) -> im
 fn follow(http_client: reqwest::Client, world: &systemd_minecraft::World) -> impl Stream<Item = Result<Line, Error>> + '_ {
     let log_path = world.dir().join("logs/latest.log");
     stream::once(async {
-        let init_lines = LinesStream::new(BufReader::new(File::open(&log_path).await?).lines()).try_fold(0, |acc, _| future::ok(acc + 1)).await?;
+        let init_lines = LinesStream::new(BufReader::new(File::open(&log_path).await?).lines()).try_fold(0, |acc, _| future::ok(acc + 1)).await.at(&log_path)?;
         let chaser = Chaser::new(log_path, chase::Line(init_lines));
         let stream = ReceiverStream::new(chaser.run())
             .scan(

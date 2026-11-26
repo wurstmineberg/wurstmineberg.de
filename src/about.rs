@@ -56,23 +56,13 @@ use {
 };
 #[cfg(not(target_os = "linux"))] use crate::systemd_minecraft;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, IsNetworkError)]
 pub(crate) enum Error {
-    #[error(transparent)] Minecraft(#[from] systemd_minecraft::Error),
+    #[error(transparent)] #[is_network_error = false] Minecraft(#[from] systemd_minecraft::Error),
     #[error(transparent)] Reqwest(#[from] reqwest::Error),
-    #[error(transparent)] Sql(#[from] sqlx::Error),
-    #[error(transparent)] Wheel(#[from] wheel::Error),
-}
-
-impl IsNetworkError for Error {
-    fn is_network_error(&self) -> bool {
-        match self {
-            Self::Minecraft(_) => false,
-            Self::Reqwest(e) => e.is_network_error(),
-            Self::Sql(_) => false,
-            Self::Wheel(e) => e.is_network_error(),
-        }
-    }
+    #[error(transparent)] ResponseJson(#[from] wheel::traits::ResponseJsonError),
+    #[error(transparent)] ResponseStatus(#[from] wheel::traits::ResponseStatusError),
+    #[error(transparent)] #[is_network_error = false] Sql(#[from] sqlx::Error),
 }
 
 impl<'r> rocket::response::Responder<'r, 'static> for Error {

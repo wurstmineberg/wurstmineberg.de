@@ -78,14 +78,14 @@ bin = [
 ]
 
 [build-dependencies]
-gix = "0.90" # much slower than git2 but avoids a C dependency on openssl-sys
+gix = "0.91" # much slower than git2 but avoids a C dependency on openssl-sys
 itertools = "0.15"
-jiff = "0.2"
+jiff = "1"
 thiserror = "2"
 
 [dependencies]
 async-compression = { version = "0.4", features = ["gzip", "tokio"], optional = true }
-async-proto = { version = "0.26", features = ["bitvec", "hematite-nbt", "serenity", "tokio-tungstenite024", "uuid"] }
+async-proto = { version = "0.26", features = ["bitvec", "hematite-nbt", "serenity", "tokio-tungstenite030", "uuid"] }
 async_zip = { version = "0.0.18", features = ["full"], optional = true }
 base64 = { version = "0.23", optional = true }
 bitvec = "1"

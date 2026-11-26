@@ -22,8 +22,8 @@ use {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
+    #[cfg(unix)] #[error(transparent)] FsJson(#[from] fs::JsonError),
     #[cfg(windows)] #[error(transparent)] Json(#[from] serde_json::Error),
-    #[error(transparent)] Wheel(#[from] wheel::Error),
 }
 
 #[derive(Clone, Deserialize)]

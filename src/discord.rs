@@ -51,7 +51,7 @@ use {
     },
     wheel::{
         fs,
-        traits::AsyncCommandOutputExt as _,
+        process::AsyncCommandOutputExt as _,
     },
     crate::{
         BASE_PATH,
