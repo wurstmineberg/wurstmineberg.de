@@ -753,6 +753,7 @@ pub(crate) async fn rocket(config: Config, discord_ctx: RwFuture<DiscordCtx>, ht
             config.twitch.client_secret.to_string(),
             Some(uri!(base_uri(), crate::auth::twitch_callback).to_string()),
         )))
+        .attach(rocket::fairing::AdHoc::uri_normalizer()) // remove trailing slashes from request URLs
         .manage(config)
         .manage(PgPool::connect_with(PgConnectOptions::default().username("wurstmineberg").database("wurstmineberg").application_name("wurstmineberg-web")).await?)
         .manage(discord_ctx)
