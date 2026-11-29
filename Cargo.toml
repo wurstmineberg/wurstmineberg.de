@@ -29,6 +29,7 @@ bin = [
     "chase",
     "chrono",
     "chrono-tz",
+    "collect-mac",
     "craftping",
     "discord-message-parser",
     "doubloon",
@@ -40,6 +41,7 @@ bin = [
     "lazy-regex",
     "linode-rs",
     "log-lock",
+    "mcanvil/rocket",
     "mimalloc",
     "minecraft",
     "nonempty-collections",
@@ -92,6 +94,7 @@ bitvec = "1"
 chase = { git = "https://github.com/fenhl/chase-rs", branch = "wmb", optional = true }
 chrono = { version = "0.4", features = ["serde"], optional = true }
 chrono-tz = { version = "0.10", features = ["serde"], optional = true }
+collect-mac = { version = "0.1", optional = true }
 craftping = { version = "0.7", default-features = false, features = ["async-tokio"], optional = true }
 discord-message-parser = { git = "https://github.com/fenhl/discord-message-parser", optional = true }
 doubloon = { version = "3", features = ["formatting"], optional = true }

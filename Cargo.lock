@@ -45,9 +45,9 @@ dependencies = [
 
 [[package]]
 name = "ahash"
-version = "0.8.14"
+version = "0.8.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54dae3d1d7b8956f3506c4e999a74e77f932a59153ccf38ab8cf96db74bb9dc0"
+checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
 dependencies = [
  "cfg-if",
  "getrandom 0.4.3",
@@ -153,9 +153,9 @@ checksum = "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
 
 [[package]]
 name = "arrayvec"
-version = "0.7.8"
+version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 dependencies = [
  "serde",
 ]
@@ -529,9 +529,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.11.3"
+version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02f0e023adb368345ce0ca6cdfc0f24a06554468d0e8503e14a0841de79bfa69"
+checksum = "95e45cf2980b2d467be49a9ed942c9179b701063a7ca3d037de7ee9bd67f8d66"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -698,6 +698,12 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
+name = "collect-mac"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f168712e49987bd2f51cb855c4585999e12b1a0abdff60fea4b81b41f2010264"
 
 [[package]]
 name = "colorchoice"
@@ -1345,9 +1351,9 @@ dependencies = [
 
 [[package]]
 name = "faster-hex"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4ede54fe330383a5de28c0a1f06668ff9dbf06c8094e1c5150c39488a5e911d"
+checksum = "52094542d09210d54b87d1a7a13996182c8170cd84e7baa56b332b7ca0d7a7de"
 dependencies = [
  "defmt 0.3.101",
  "serde",
@@ -1394,9 +1400,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.15"
+version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
 name = "fixed_decimal"
@@ -4054,7 +4060,7 @@ dependencies = [
 [[package]]
 name = "mcanvil"
 version = "0.3.4"
-source = "git+https://github.com/wurstmineberg/rust-anvil#c572d0db1a913e8926daed52232285a4a917ac0b"
+source = "git+https://github.com/wurstmineberg/rust-anvil#c54980cbbe0bb84f87dfb62bcb4e8ec637db7179"
 dependencies = [
  "arrayref",
  "async-proto",
@@ -4063,7 +4069,9 @@ dependencies = [
  "hematite-nbt",
  "itertools 0.15.0",
  "lazy-regex",
+ "rocket",
  "serde",
+ "serde_plain",
  "serde_with",
  "thiserror 2.0.21",
  "tokio",
@@ -5587,6 +5595,15 @@ dependencies = [
  "itoa",
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "serde_plain"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce1fc6db65a611022b23a0dec6975d63fb80a302cb3388835ff02c097258d50"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -7160,7 +7177,7 @@ dependencies = [
 [[package]]
 name = "wheel"
 version = "0.16.0"
-source = "git+https://github.com/fenhl/wheel#83d67815478f8f3cdafc9313a5b7929454d67682"
+source = "git+https://github.com/fenhl/wheel#66902456ddc1a077fdd615fce76d0ef81a19baa6"
 dependencies = [
  "clap",
  "clap_complete",
@@ -7180,7 +7197,7 @@ dependencies = [
 [[package]]
 name = "wheel-derive"
 version = "0.16.0"
-source = "git+https://github.com/fenhl/wheel#83d67815478f8f3cdafc9313a5b7929454d67682"
+source = "git+https://github.com/fenhl/wheel#66902456ddc1a077fdd615fce76d0ef81a19baa6"
 dependencies = [
  "itertools 0.15.0",
  "proc-macro2",
@@ -7545,6 +7562,7 @@ dependencies = [
  "chase",
  "chrono",
  "chrono-tz",
+ "collect-mac",
  "craftping",
  "discord-message-parser",
  "doubloon",

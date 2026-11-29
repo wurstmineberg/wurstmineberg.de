@@ -28,6 +28,7 @@ use {
     bitvec::prelude::*,
     chrono::prelude::*,
     chrono_tz::Tz,
+    collect_mac::collect,
     either::Either,
     futures::stream::{
         self,
@@ -77,10 +78,12 @@ use {
     rocket_util::{
         Origin,
         Response,
+        Suffix,
         html,
     },
     rocket_ws::WebSocket,
     serde::Serialize,
+    serde_json::json,
     serenity::model::prelude::*,
     sqlx::{
         PgPool,
@@ -754,6 +757,156 @@ pub(crate) async fn worlds_with_players(db_pool: &State<PgPool>, version: Versio
         })))
         .try_collect().await
         .map(Json)
+}
+
+#[derive(Debug, thiserror::Error, rocket_util::Error)]
+pub(crate) enum WorldChunkError {
+    #[error(transparent)] Biome(#[from] mcanvil::BiomeError),
+    #[error(transparent)] ChunkColumnDecode(#[from] mcanvil::ChunkColumnDecodeError),
+    #[error(transparent)] EntitiesDecode(#[from] mcanvil::EntitiesDecodeError),
+    #[error(transparent)] Json(#[from] serde_json::Error),
+    #[error(transparent)] RegionDecode(#[from] mcanvil::RegionDecodeError),
+    #[error("unknown biome")]
+    UnknownBiome,
+}
+
+impl<E: Into<WorldChunkError>> From<E> for StatusOrError<WorldChunkError> {
+    fn from(e: E) -> Self {
+        Self::Err(e.into())
+    }
+}
+
+#[rocket::get("/api/<version>/world/<world>/dim/<dimension>/chunk/<x>/<y>/<z>")]
+pub(crate) async fn world_chunk(version: Version, world: systemd_minecraft::World, dimension: Dimension, x: i16, y: i8, z: Suffix<'_, i16>) -> Result<Option<Json<[[[serde_json::Map<String, serde_json::Value>; 16]; 16]; 16]>>, StatusOrError<WorldChunkError>> {
+    let version = ActiveVersion::try_from(version)?;
+    let Suffix(z, "json") = z else { return Ok(None) };
+    let rx = x.div_euclid(32);
+    let rz = z.div_euclid(32);
+    let region = Region::find(world.dir().join("world"), dimension, [rx.into(), rz.into()]).await?;
+    let col = region.and_then(|region| region.chunk_column([x.into(), z.into()]).transpose()).transpose()?;
+    let chunk = col.as_ref().and_then(|col| col.section_at(y));
+    let mut buf = <[[[serde_json::Map<String, serde_json::Value>; 16]; 16]; 16]>::default();
+    for (by, layer) in buf.iter_mut().enumerate() {
+        for (bz, row) in layer.iter_mut().enumerate() {
+            for (bx, block) in row.iter_mut().enumerate() {
+                let bx = i32::from(x) * 16 + i32::try_from(bx).unwrap();
+                let by = i32::from(y) * 16 + i32::try_from(by).unwrap();
+                let bz = i32::from(z) * 16 + i32::try_from(bz).unwrap();
+                let block_state = chunk.as_ref().map(|chunk| chunk.block([bx, by, bz]));
+                *block = collect![
+                    format!("x") => json!(bx),
+                    format!("y") => json!(by),
+                    format!("z") => json!(bz),
+                    format!("biome") => match col.as_ref().map(|col| col.biome_at([bx, by, bz])) {
+                        None => serde_json::Value::Null,
+                        Some(Ok(biome)) => match version {
+                            ActiveVersion::V3 => json!(match biome {
+                                mcanvil::Biome::Badlands => "Badlands",
+                                mcanvil::Biome::BambooJungle => "Bamboo Jungle",
+                                mcanvil::Biome::BasaltDeltas => "Basalt Deltas",
+                                mcanvil::Biome::Beach => "Beach",
+                                mcanvil::Biome::BirchForest => "Birch Forest",
+                                mcanvil::Biome::CherryGrove => "Cherry Grove",
+                                mcanvil::Biome::ColdOcean => "Cold Ocean",
+                                mcanvil::Biome::CrimsonForest => "Crimson Forest",
+                                mcanvil::Biome::DappledForest => "Dappled Forest",
+                                mcanvil::Biome::DarkForest => "Dark Forest",
+                                mcanvil::Biome::DeepColdOcean => "Deep Cold Ocean",
+                                mcanvil::Biome::DeepDark => "Deep Dark",
+                                mcanvil::Biome::DeepFrozenOcean => "Deep Frozen Ocean",
+                                mcanvil::Biome::DeepLukewarmOcean => "Deep Lukewarm Ocean",
+                                mcanvil::Biome::DeepOcean => "Deep Ocean",
+                                mcanvil::Biome::Desert => "Desert",
+                                mcanvil::Biome::DripstoneCaves => "Dripstone Caves",
+                                mcanvil::Biome::EndBarrens => "End Barrens",
+                                mcanvil::Biome::EndHighlands => "End Highlands",
+                                mcanvil::Biome::EndMidlands => "End Midlands",
+                                mcanvil::Biome::ErodedBadlands => "Eroded Badlands",
+                                mcanvil::Biome::FlowerForest => "Flower Forest",
+                                mcanvil::Biome::Forest => "Forest",
+                                mcanvil::Biome::FrozenOcean => "Frozen Ocean",
+                                mcanvil::Biome::FrozenPeaks => "Frozen Peaks",
+                                mcanvil::Biome::FrozenRiver => "Frozen River",
+                                mcanvil::Biome::Grove => "Grove",
+                                mcanvil::Biome::IceSpikes => "Ice Spikes",
+                                mcanvil::Biome::JaggedPeaks => "Jagged Peaks",
+                                mcanvil::Biome::Jungle => "Jungle",
+                                mcanvil::Biome::LukewarmOcean => "Lukewarm Ocean",
+                                mcanvil::Biome::LushCaves => "Lush Caves",
+                                mcanvil::Biome::MangroveSwamp => "Mangrove Swamp",
+                                mcanvil::Biome::Meadow => "Meadow",
+                                mcanvil::Biome::MushroomFields => "Mushroom Fields",
+                                mcanvil::Biome::NetherWastes => "Nether Wastes",
+                                mcanvil::Biome::Ocean => "Ocean",
+                                mcanvil::Biome::OldGrowthBirchForest => "Old Growth Birch Forest",
+                                mcanvil::Biome::OldGrowthPineTaiga => "Old Growth Pine Taiga",
+                                mcanvil::Biome::OldGrowthSpruceTaiga => "Old Growth Spruce Taiga",
+                                mcanvil::Biome::PaleGarden => "Pale Garden",
+                                mcanvil::Biome::Plains => "Plains",
+                                mcanvil::Biome::River => "River",
+                                mcanvil::Biome::Savanna => "Savanna",
+                                mcanvil::Biome::SavannaPlateau => "Savanna Plateau",
+                                mcanvil::Biome::SmallEndIslands => "Small End Islands",
+                                mcanvil::Biome::SnowyBeach => "Snowy Beach",
+                                mcanvil::Biome::SnowyPlains => "Snowy Plains",
+                                mcanvil::Biome::SnowySlopes => "Snowy Slopes",
+                                mcanvil::Biome::SnowyTaiga => "Snowy Taiga",
+                                mcanvil::Biome::SoulSandValley => "Soul Sand Valley",
+                                mcanvil::Biome::SparseJungle => "Sparse Jungle",
+                                mcanvil::Biome::StonyPeaks => "Stony Peaks",
+                                mcanvil::Biome::StonyShore => "Stony Shore",
+                                mcanvil::Biome::SulfurCaves => "Sulfur Caves",
+                                mcanvil::Biome::SunflowerPlains => "Sunflower Plains",
+                                mcanvil::Biome::Swamp => "Swamp",
+                                mcanvil::Biome::Taiga => "Taiga",
+                                mcanvil::Biome::TheEnd => "The End",
+                                mcanvil::Biome::TheVoid => "The Void",
+                                mcanvil::Biome::WarmOcean => "Warm Ocean",
+                                mcanvil::Biome::WarpedForest => "Warped Forest",
+                                mcanvil::Biome::WindsweptForest => "Windswept Forest",
+                                mcanvil::Biome::WindsweptGravellyHills => "Windswept Gravelly Hills",
+                                mcanvil::Biome::WindsweptHills => "Windswept Hills",
+                                mcanvil::Biome::WindsweptSavanna => "Windswept Savanna",
+                                mcanvil::Biome::WoodedBadlands => "Wooded Badlands",
+                                mcanvil::Biome::Other(_) => return Err(WorldChunkError::UnknownBiome.into()),
+                            }),
+                            ActiveVersion::V4 => json!(biome),
+                        },
+                        Some(Err(mcanvil::BiomeError::Missing)) => serde_json::Value::Null,
+                        Some(Err(e @ (mcanvil::BiomeError::Len(_) | mcanvil::BiomeError::Unknown(_)))) => return Err(e.into()),
+                    },
+                    format!("id") => json!(block_state.as_ref().map(|block_state| block_state.name.to_string())),
+                    format!("properties") => json!(block_state.as_deref().map(|block_state| &block_state.properties)),
+                    format!("blockLight") => json!(chunk.as_ref().map(|chunk| chunk.block_light([bx, by, bz]))),
+                    format!("skyLight") => json!(chunk.as_ref().map(|chunk| chunk.sky_light([bx, by, bz]))),
+                ];
+            }
+        }
+    }
+    if let Some(col) = &col {
+        for entity in &*col.entities().await? {
+            if entity.pos[1] >= f64::from(y) * 16.0 && entity.pos[1] < f64::from(y).mul_add(16.0, 16.0) { // make sure the entity is in the right section
+                let block = &mut buf[entity.pos[1].rem_euclid(16.0).floor() as usize][entity.pos[2].rem_euclid(16.0).floor() as usize][entity.pos[0].rem_euclid(16.0).floor() as usize];
+                block.entry(format!("entities"))
+                    .or_insert_with(|| serde_json::Value::Array(Vec::default()))
+                    .as_array_mut().unwrap()
+                    .push(serde_json::to_value(entity)?);
+            }
+        }
+        for block_entity in &col.block_entities {
+            if block_entity.y >= i32::from(y) * 16 && block_entity.y < i32::from(y) * 16 + 16 { // make sure the block entity is in the right section
+                let block = &mut buf[block_entity.y.rem_euclid(16) as usize][block_entity.z.rem_euclid(16) as usize][block_entity.x.rem_euclid(16) as usize];
+                if let Some(existing_block_entity) = block.remove("tileEntity") {
+                    block.insert(format!("tileEntities"), serde_json::Value::Array(vec![existing_block_entity, serde_json::to_value(block_entity)?]));
+                } else if let Some(entry) = block.get_mut("tileEntities") {
+                    entry.as_array_mut().unwrap().push(serde_json::to_value(block_entity)?);
+                } else {
+                    block.insert(format!("tileEntity"), serde_json::to_value(block_entity)?);
+                }
+            }
+        }
+    }
+    Ok(Some(Json(buf)))
 }
 
 #[rocket::get("/api/<version>/world/<world>/level.dat")]

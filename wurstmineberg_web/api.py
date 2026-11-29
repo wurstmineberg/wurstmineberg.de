@@ -1,13 +1,7 @@
-import copy
 import functools
-import io
-import pathlib
 import tempfile
-import time
 
 import flask # PyPI: Flask
-import nbt.nbt # PyPI: NBT
-import requests # PyPI: requests
 import simplejson # PyPI: simplejson
 import wrapt # PyPI: wrapt
 
@@ -15,7 +9,6 @@ import flask_view_tree # https://github.com/fenhl/flask-view-tree
 import mcanvil # https://github.com/wurstmineberg/python-anvil
 
 import wurstmineberg_web
-import wurstmineberg_web.auth
 import wurstmineberg_web.models
 import wurstmineberg_web.util
 import wurstmineberg_web.views
@@ -148,7 +141,7 @@ def nbt_to_dict(nbt_file):
 def api_index():
     raise NotImplementedError('This endpoint is implemented in Rust')
 
-@api_index.child('v3', 'version 3', decorators=[wurstmineberg_web.util.redirect_empty(lambda view_node: flask.url_for('api_index'))])
+@api_index.child('v3', 'version 3')
 def api_v3_index():
     raise NotImplementedError('This endpoint is implemented in Rust')
 
@@ -171,163 +164,6 @@ def api_world_dimensions(world):
 @api_world_dimensions.children(wurstmineberg_web.models.Dimension.from_url_part, iterable=wurstmineberg_web.models.Dimension)
 def api_world_dimension_index(world, dimension):
     pass
-
-@api_world_dimension_index.child('chunk')
-def api_chunks_index(world, dimension):
-    pass
-
-@api_chunks_index.children(int)
-def api_chunks_x(world, dimension, x):
-    pass
-
-@api_chunks_x.children(int)
-def api_chunks_y(world, dimension, x, y):
-    pass
-
-@json_children(api_chunks_y, int)
-def api_chunk(world, dimension, x, y, z):
-    def nybble(data, idx):
-        result = data[idx // 2]
-        if idx % 2 == 0:
-            return result & 15
-        else:
-            return result >> 4
-    def block_from_states_and_palette(data_version, states, palette, block_index):
-        if data_version >= 2529: # starting in 20w17a, indices are no longer split across multiple longs
-            bits_per_index = max((len(palette) - 1).bit_length(), 4)
-            indexes_per_long = 64 // bits_per_index
-            containing_long, index_offset = divmod(block_index, indexes_per_long)
-            bit_offset = index_offset * bits_per_index
-            mask = 2 ** bits_per_index - 1
-            index = (states[containing_long] >> bit_offset) & mask
-            return palette[index]
-        else:
-            bits_per_index = max((len(palette)-1).bit_length(), 4)
-
-            bit_index = block_index * bits_per_index
-            containing_index = bit_index // 64
-            offset = bit_index % 64
-
-            bit_end_index = bit_index + bits_per_index
-            containing_end_index = bit_end_index // 64
-            end_offset = bit_end_index % 64
-
-            source_fields = containing_end_index - containing_index
-            mask = (2**bits_per_index-1)
-
-            ii = 0
-            index = 0
-            while ii <= source_fields:
-                state_index = containing_index+ii
-                try:
-                    field = states[state_index]
-                except IndexError:
-                    field = 0
-                field %= 2**64
-                part = field << (64*ii)
-                index |= part
-                ii += 1
-            index >>= offset
-            index &= mask
-
-            return palette[index]
-
-    region = mcanvil.Region(world.region_path(dimension) / f'r.{x // 32}.{z // 32}.mca')
-    column = region.chunk_column(x, z).data
-    if 'Level' in column:
-        sections = column['Level']['Sections'].value
-    else:
-        sections = column['sections'].value
-    for section in sections:
-        if section['Y'] == y:
-            break
-    else:
-        section = None
-    with pathlib.Path('/opt/git/github.com/wurstmineberg/assets.wurstmineberg.de/main/json/biomes.json').open() as biomes_file:
-        biomes = simplejson.load(biomes_file, use_decimal=True)
-    with pathlib.Path('/opt/git/github.com/wurstmineberg/assets.wurstmineberg.de/main/json/items.json').open() as items_file:
-        items = simplejson.load(items_file, use_decimal=True)
-    layers = []
-    for layer in range(16):
-        block_y = y * 16 + layer
-        rows = []
-        for row in range(16):
-            block_z = z * 16 + row
-            blocks = []
-            for block in range(16):
-                block_x = x * 16 + block
-                block_info = {
-                    'x': block_x,
-                    'y': block_y,
-                    'z': block_z
-                }
-                if 'Biomes' in column['Level']:
-                    if len(column['Level']['Biomes']) == 1024: # starting in 19w36a, biomes are stored per 4x4x4 cube
-                        block_info['biome'] = biomes['biomes'][str(column['Level']['Biomes'][16 * (block_y // 4) + 4 * (row // 4) + (block // 4)])]['id']
-                    else: # before 19w36a, biomes were stored per block column
-                        block_info['biome'] = biomes['biomes'][str(column['Level']['Biomes'][16 * row + block])]['id']
-                else:
-                    pass #TODO also support Minecraft 1.18 biomes (section['biomes'])
-                if section is not None:
-                    block_index = 256 * layer + 16 * row + block
-                    palette = section.get('Palette')
-                    block_states = section.get('BlockStates')
-                    if palette and block_states:
-                        block = block_from_states_and_palette(column['DataVersion'].value, block_states, palette, block_index)
-                        block_id = block["Name"].value
-                        block_info['id'] = block_id
-                        if 'Add' in section:
-                            block_id += nybble(section['Add'], block_index) << 8
-                        plugin, name = block_id.split(":", 1)
-                        info = items.get(plugin, {}).get(name, None)
-                        if not info is None:
-                            block_info['info'] = info
-                        #for plugin, plugin_items in items.items():
-                            #for item_id, item_info in plugin_items.items():
-                                #if 'blockID' in item_info and item_info['blockID'] == block_id:
-                                    #block_info['info'] = item_info
-                                    #break
-                    if "Data" in section:
-                        block_info['damage'] = nybble(section['Data'], block_index)
-                    if "BlockLight" in section:
-                        block_info['blockLight'] = nybble(section['BlockLight'], block_index)
-                    if "SkyLight" in section:
-                        block_info['skyLight'] = nybble(section['SkyLight'], block_index)
-                blocks.append(block_info)
-            rows.append(blocks)
-        layers.append(rows)
-    if 'entities' in column:
-        entities = column['entities'].value
-    elif 'Entities' in column.get('Level', {}):
-        entities = column['Level']['Entities'].value
-    else:
-        entities = []
-    for entity in entities:
-        if y * 16 <= entity['Pos'][1] < y * 16 + 16: # make sure the entity is in the right section
-            block_info = layers[int(entity['Pos'][1]) & 15][int(entity['Pos'][2]) & 15][int(entity['Pos'][0]) & 15]
-            if 'entities' not in block_info:
-                block_info['entities'] = []
-            block_info['entities'].append(nbt_to_dict(entity))
-    if 'block_entities' in column:
-        block_entities = column['block_entities'].value
-    elif 'TileEntities' in column.get('Level', {}):
-        block_entities = column['Level']['TileEntities'].value
-    else:
-        block_entities = []
-    for block_entity in block_entities:
-        if y * 16 <= block_entity['y'] < y * 16 + 16: # make sure the entity is in the right section
-            block_info = layers[block_entity['y'] & 15][block_entity['z'] & 15][block_entity['x'] & 15]
-            del block_entity['x']
-            del block_entity['y']
-            del block_entity['z']
-            if 'tileEntities' in block_info:
-                block_info['tileEntities'].append(nbt_to_dict(block_entity))
-            elif 'tileEntity' in block_info:
-                block_info['tileEntities'] = [block_info['tileEntity'], nbt_to_dict(block_entity)]
-                del block_info['tileEntity']
-            else:
-                block_info['tileEntity'] = nbt_to_dict(block_entity)
-    return layers
 
 @api_world_dimension_index.child('chunk-column')
 def api_chunk_columns_index(world, dimension):
